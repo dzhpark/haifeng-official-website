@@ -8,6 +8,7 @@ const state = {
   chatPageSize: 10,
   chatTotal: 0,
   resourceTarget: null,
+  videoCounter: 0,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -20,7 +21,14 @@ async function api(path, options = {}) {
     body: options.body ? JSON.stringify(options.body) : undefined,
   });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.error || '请求失败');
+  if (!response.ok) {
+    const error = new Error(data.error || data.message || '请求失败');
+    if (data.currentContent) {
+      error.currentContent = data.currentContent;
+      error.currentVersion = data.currentVersion;
+    }
+    throw error;
+  }
   return data;
 }
 
@@ -42,12 +50,31 @@ async function downloadApi(path, body) {
 }
 
 async function confirmSuccess(message, refresh) {
-  window.alert(message);
+  showToast(message, 'success');
   if (refresh) await refresh();
 }
 
 function confirmFailure(prefix, error) {
-  window.alert(`${prefix}：${error.message}`);
+  showToast(`${prefix}：${error.message}`, 'error', 5000);
+}
+
+// Toast notification system (macOS style)
+function showToast(message, type = 'success', duration = 3000) {
+  const existing = $('#toast');
+  if (existing) existing.remove();
+
+  const toast = document.createElement('div');
+  toast.id = 'toast';
+  toast.className = `toast toast-${type}`;
+  toast.textContent = message;
+  document.body.appendChild(toast);
+
+  requestAnimationFrame(() => toast.classList.add('toast-visible'));
+
+  setTimeout(() => {
+    toast.classList.remove('toast-visible');
+    setTimeout(() => toast.remove(), 300);
+  }, duration);
 }
 
 async function init() {
@@ -98,6 +125,7 @@ function bindEvents() {
     });
   });
   document.addEventListener('click', handleDynamicClick);
+  $('#addVideoButton')?.addEventListener('click', addVideoItem);
 }
 
 function handleDynamicClick(event) {
@@ -132,6 +160,23 @@ function handleDynamicClick(event) {
     if (assetAction.dataset.assetAction === 'delete') {
       deleteAsset(assetAction.dataset.assetId);
     }
+    return;
+  }
+
+  const videoDelete = event.target.closest('[data-video-action="delete"]');
+  if (videoDelete) {
+    const index = Number(videoDelete.dataset.videoIndex);
+    const videos = state.site.videos || [];
+    videos.splice(index, 1);
+    renderVideoConfig();
+    return;
+  }
+
+  const videoResourceSelect = event.target.closest('[data-select-video-resource]');
+  if (videoResourceSelect) {
+    const index = Number(videoResourceSelect.dataset.selectVideoResource);
+    openResourceModalForVideo(index);
+    return;
   }
 }
 
@@ -218,10 +263,85 @@ function fillContentForm(site) {
   setValue(form, 'contact.traffic', site.contact.traffic);
   setValue(form, 'contact.mapImage', site.contact.mapImage || '');
   renderCourseEditor(site.courseProgram?.grades || []);
+  renderVideoConfig();
 }
 
 function setValue(form, name, value) {
   if (form.elements[name]) form.elements[name].value = value || '';
+}
+
+// Video configuration
+function renderVideoConfig() {
+  const list = $('#videoList');
+  if (!list) return;
+  const videos = state.site.videos || [];
+  list.innerHTML = videos.map((video, index) => `
+    <div class="video-config-item">
+      <div class="video-config-preview">
+        <span class="video-indicator">${video.url ? '视频' : '未选择'}</span>
+      </div>
+      <div class="video-config-fields">
+        <div class="resource-field">
+          <input name="videos.${index}.url" value="${escapeHtml(video.url || '')}" readonly placeholder="选择视频资源">
+          <button class="button" type="button" data-select-video-resource="${index}">选择</button>
+        </div>
+        <label class="inline-label">
+          <span>视频名称</span>
+          <input name="videos.${index}.title" value="${escapeHtml(video.title || '')}" placeholder="视频底部显示的名称">
+        </label>
+      </div>
+      <button class="button danger video-remove-btn" type="button" data-video-action="delete" data-video-index="${index}">删除</button>
+    </div>
+  `).join('') || '<p class="muted" style="margin:0;padding:8px 0;">暂无视频，点击下方按钮添加</p>';
+}
+
+function addVideoItem() {
+  const videos = state.site.videos || [];
+  videos.push({ url: '', title: '' });
+  state.site.videos = videos;
+  renderVideoConfig();
+}
+
+function openResourceModalForVideo(index) {
+  state.resourceTarget = `videos.${index}.url`;
+  const allowed = state.assets.filter((asset) => asset.mime_type.startsWith('video/'));
+  $('#resourceList').innerHTML = allowed.map((asset) => `
+    <button class="resource-option" type="button" data-resource-url="${escapeHtml(asset.url)}">
+      ${asset.mime_type.startsWith('image/') ? `<img src="${escapeHtml(asset.url)}" alt="">` : '<span class="resource-video">视频</span>'}
+      <strong>${escapeHtml(asset.original_name)}</strong>
+      <em>${escapeHtml(asset.url)}</em>
+    </button>
+  `).join('') || '<p class="muted">暂无可选视频，请先上传。</p>';
+  $('#resourceList').querySelectorAll('[data-resource-url]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const input = $('#contentForm').elements[state.resourceTarget];
+      if (input) input.value = button.dataset.resourceUrl;
+      closeResourceModal();
+      // Refresh video config to update preview
+      const index = Number(state.resourceTarget.match(/videos\.(\d+)\.url/)?.[1] || 0);
+      const videos = state.site.videos || [];
+      if (videos[index]) {
+        videos[index].url = button.dataset.resourceUrl;
+        renderVideoConfig();
+      }
+    });
+  });
+  $('#resourceModal').classList.remove('hidden');
+}
+
+function collectVideosFromForm() {
+  const form = $('#contentForm');
+  const videos = [];
+  let index = 0;
+  while (form.elements[`videos.${index}.url`]) {
+    const url = form.elements[`videos.${index}.url`].value.trim();
+    const title = form.elements[`videos.${index}.title`]?.value.trim() || '';
+    if (url) {
+      videos.push({ url, title, sort: index + 1 });
+    }
+    index++;
+  }
+  return videos;
 }
 
 function renderCourseEditor(grades, options = {}) {
@@ -324,6 +444,7 @@ function readContentForm() {
       body: form.elements['about.body'].value.trim(),
     },
     features: parseLines(form.elements.featuresText.value, ([title, description]) => ({ title, description })),
+    videos: collectVideosFromForm(),
     courseProgram: {
       grades: state.site.courseProgram.grades.map((grade) => ({
         ...grade,
@@ -346,10 +467,20 @@ function parseLines(value, map) {
 
 async function saveContent() {
   try {
-    const { site } = await api('/content', { method: 'PUT', body: { site: readContentForm() } });
+    const { site } = await api('/content', {
+      method: 'PUT',
+      body: {
+        site: readContentForm(),
+        version: state.site.version_number,
+      },
+    });
     state.site = site;
     await confirmSuccess('保存成功。', loadContent);
   } catch (error) {
+    if (error.message === 'version_conflict') {
+      showConflictResolutionUI(error.currentContent, error.currentVersion);
+      return;
+    }
     confirmFailure('保存失败', error);
   }
 }
@@ -714,6 +845,58 @@ function escapeHtml(value) {
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&#39;');
+}
+
+// Conflict resolution UI
+function showConflictResolutionUI(serverContent, serverVersion) {
+  closeConflictUI();
+  const overlay = document.createElement('div');
+  overlay.id = 'conflictOverlay';
+  overlay.className = 'conflict-overlay';
+  overlay.innerHTML = `
+    <div class="conflict-dialog">
+      <h2>内容冲突</h2>
+      <p>内容已被其他管理员修改。请选择处理方式：</p>
+      <div class="conflict-actions">
+        <button class="button primary" id="conflictRefresh" type="button">加载最新内容</button>
+        <button class="button danger" id="conflictOverride" type="button">强制覆盖</button>
+        <button class="button" id="conflictCancel" type="button">取消</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(overlay);
+
+  $('#conflictRefresh')?.addEventListener('click', () => {
+    state.site = serverContent;
+    fillContentForm(serverContent);
+    closeConflictUI();
+    showToast('已加载最新内容，请检查后重新保存。', 'success');
+  });
+
+  $('#conflictOverride')?.addEventListener('click', async () => {
+    closeConflictUI();
+    try {
+      const { site } = await api('/content', {
+        method: 'PUT',
+        body: {
+          site: readContentForm(),
+          version: serverVersion,
+          force: true,
+        },
+      });
+      state.site = site;
+      await confirmSuccess('强制覆盖成功。', loadContent);
+    } catch (err) {
+      confirmFailure('覆盖失败', err);
+    }
+  });
+
+  $('#conflictCancel')?.addEventListener('click', closeConflictUI);
+}
+
+function closeConflictUI() {
+  const overlay = $('#conflictOverlay');
+  if (overlay) overlay.remove();
 }
 
 init();

@@ -9,7 +9,7 @@ const {
   saveBase64Asset,
   saveStreamAsset,
 } = require('../services/assets');
-const { getSiteContent, saveSiteContent } = require('../services/content');
+const { getSiteContent, saveSiteContentWithVersion } = require('../services/content');
 const {
   deleteFeedbackByIds,
   listFeedback,
@@ -191,9 +191,25 @@ async function handleAuthenticatedRoute(ctx, req, res, apiPath) {
 
   if (req.method === 'PUT' && apiPath === '/content') {
     const body = await readJson(req);
-    const site = saveSiteContent(ctx.db, body.site, user.id);
-    writeAuditLog(ctx.db, user.id, 'content.update', 'site_content', null, {});
-    sendJson(res, 200, { site });
+
+    try {
+      const canForce = body.force === true && user.role === 'super_admin';
+      const site = saveSiteContentWithVersion(ctx.db, body.site, user.id, body.version, canForce);
+      writeAuditLog(ctx.db, user.id, 'content.update', 'site_content', null, {});
+      sendJson(res, 200, { site });
+    } catch (error) {
+      if (error.message === 'version_conflict') {
+        sendJson(res, 409, {
+          error: 'version_conflict',
+          message: '内容已被其他管理员修改，请刷新后重试',
+          currentContent: error.currentContent,
+          currentVersion: error.currentVersion,
+          expectedVersion: error.expectedVersion,
+        });
+        return true;
+      }
+      throw error;
+    }
     return true;
   }
 

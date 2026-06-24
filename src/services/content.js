@@ -70,6 +70,7 @@ function defaultSiteContent() {
       },
     ],
     activities: [],
+    videos: [],
     courseProgram: defaultCourseProgram(),
     contact: {
       phone: '0660-0000000',
@@ -129,6 +130,7 @@ function normalizeSiteContent(content = {}) {
     stats: Array.isArray(content.stats) ? content.stats : defaults.stats,
     features: Array.isArray(content.features) ? content.features : defaults.features,
     activities: Array.isArray(content.activities) ? content.activities : [],
+    videos: Array.isArray(content.videos) ? content.videos : [],
     courseProgram: normalizeCourseProgram(content.courseProgram),
   };
 }
@@ -168,10 +170,13 @@ function findContentRow(db) {
 
 function parseContentRow(row) {
   if (!row) {
-    return defaultSiteContent();
+    return { ...defaultSiteContent(), version_number: 1 };
   }
 
-  return normalizeSiteContent(JSON.parse(row.content_json));
+  return {
+    ...normalizeSiteContent(JSON.parse(row.content_json)),
+    version_number: row.version_number || 1,
+  };
 }
 
 function ensureDefaultContent(db) {
@@ -234,6 +239,68 @@ function saveSiteContent(db, content, userId) {
   return getSiteContent(db);
 }
 
+/**
+ * Save site content with optimistic locking.
+ * Throws a version_conflict error with currentContent and currentVersion if the
+ * version doesn't match, unless force=true.
+ */
+function saveSiteContentWithVersion(db, content, userId, expectedVersion, force = false) {
+  const normalizedContent = normalizeSiteContent(content);
+  validateContent(normalizedContent);
+
+  const existing = findContentRow(db);
+  const now = new Date().toISOString();
+  const contentJson = JSON.stringify(normalizedContent);
+
+  if (existing) {
+    const currentVersion = existing.version_number || 1;
+
+    if (!force && expectedVersion !== undefined && currentVersion !== expectedVersion) {
+      const error = new Error('version_conflict');
+      error.statusCode = 409;
+      error.currentContent = parseContentRow(existing);
+      error.currentVersion = currentVersion;
+      error.expectedVersion = expectedVersion;
+      throw error;
+    }
+
+    // Atomic compare-and-swap via WHERE clause
+    const result = db.prepare(`
+      UPDATE site_content
+      SET content_json = ?,
+          version_number = version_number + 1,
+          updated_by = ?,
+          updated_at = ?
+      WHERE id = ? AND version_number = ?
+    `).run(contentJson, userId || null, now, existing.id, currentVersion);
+
+    if (result.changes === 0) {
+      // Concurrent write happened between our read and write
+      const refreshed = findContentRow(db);
+      const error = new Error('version_conflict');
+      error.statusCode = 409;
+      error.currentContent = parseContentRow(refreshed);
+      error.currentVersion = refreshed.version_number || 1;
+      error.expectedVersion = expectedVersion;
+      throw error;
+    }
+  } else {
+    // First insert: version_number defaults to 1
+    db.prepare(`
+      INSERT INTO site_content (
+        id,
+        content_json,
+        version_number,
+        updated_by,
+        created_at,
+        updated_at
+      ) VALUES (?, ?, 1, ?, ?, ?)
+    `).run(createId('content'), contentJson, userId || null, now, now);
+  }
+
+  return getSiteContent(db);
+}
+
 module.exports = {
   GRADE_LABELS,
   defaultCourseProgram,
@@ -243,5 +310,6 @@ module.exports = {
   normalizeCourseProgram,
   normalizeSiteContent,
   saveSiteContent,
+  saveSiteContentWithVersion,
   validateContent,
 };

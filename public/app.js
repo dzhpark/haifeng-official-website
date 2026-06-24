@@ -175,13 +175,31 @@ function renderHeroVideo(site) {
 }
 
 function renderAbout(site) {
+  const videos = Array.isArray(site.videos) ? site.videos : [];
+  const colCount = Math.min(Math.max(videos.length, 0), 3);
+  const videoGridHtml = videos.length > 0 ? `
+    <div class="about-video-section">
+      <div class="video-grid" data-cols="${colCount}">
+        ${videos.map((video) => `
+          <div class="video-grid-item">
+            ${renderLazyVideo(video.url, 'about-video-frame')}
+            ${video.title ? `<p class="video-grid-title">${escapeHtml(video.title)}</p>` : ''}
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  ` : '';
+
   return `
     <section class="section split-section" id="about">
       <div>
         <p class="section-kicker">About</p>
         <h2>${escapeHtml(site.about.title)}</h2>
       </div>
-      <p>${escapeHtml(site.about.body)}</p>
+      <div>
+        <p>${escapeHtml(site.about.body)}</p>
+        ${videoGridHtml}
+      </div>
     </section>
   `;
 }

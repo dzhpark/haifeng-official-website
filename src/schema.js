@@ -20,6 +20,7 @@ function createTables(db) {
     CREATE TABLE IF NOT EXISTS site_content (
       id TEXT PRIMARY KEY,
       content_json TEXT NOT NULL,
+      version_number INTEGER NOT NULL DEFAULT 1,
       updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -88,6 +89,16 @@ function createTables(db) {
 function initializeSchema(db, config) {
   const run = db.transaction(() => {
     createTables(db);
+
+    // Migration: add version_number column if missing (for existing databases)
+    try {
+      const columns = db.prepare("PRAGMA table_info('site_content')").all();
+      if (!columns.some((col) => col.name === 'version_number')) {
+        db.exec("ALTER TABLE site_content ADD COLUMN version_number INTEGER NOT NULL DEFAULT 1");
+      }
+    } catch {
+      // Table might not exist yet (first run), createTables already has it
+    }
 
     const existingSuperAdmin = db
       .prepare('SELECT id FROM users WHERE role = ? LIMIT 1')
