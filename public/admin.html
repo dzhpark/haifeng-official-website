@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>海丰基地后台</title>
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <main id="loginView" class="login-view hidden">
+    <form id="loginForm" class="login-card">
+      <img class="login-logo" src="/assets/logo.png" alt="">
+      <h1>海丰基地后台</h1>
+      <label><span>手机号</span><input name="phone" autocomplete="username" required></label>
+      <label><span>密码</span><input name="password" type="password" autocomplete="current-password" required></label>
+      <button class="button primary" type="submit">登录</button>
+      <p id="loginMessage" class="form-message"></p>
+    </form>
+  </main>
+
+  <section id="dashboard" class="dashboard hidden">
+    <aside class="sidebar">
+      <a class="admin-brand" href="/">
+        <img src="/assets/logo.png" alt="">
+        <span>海丰基地</span>
+      </a>
+      <button class="nav-button active" data-view="contentView">内容管理</button>
+      <button class="nav-button" data-view="assetView">媒体上传</button>
+      <button class="nav-button" data-view="feedbackView">问题反馈</button>
+      <button class="nav-button hidden" id="chatNav" data-view="chatView">咨询记录</button>
+      <button class="nav-button hidden" id="accountNav" data-view="accountView">账户管理</button>
+      <button class="nav-button" data-view="profileView">当前账号</button>
+      <button class="nav-button subtle" id="logoutButton">退出登录</button>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div>
+          <p id="currentUser"></p>
+          <h1 id="viewTitle">内容管理</h1>
+        </div>
+        <button class="button primary" id="saveContentButton" type="button">保存内容</button>
+      </header>
+
+      <section id="contentView" class="view">
+        <form id="contentForm" class="panel-grid">
+          <article class="panel">
+            <h2>首页主视觉</h2>
+            <label><span>标题</span><input name="hero.title"></label>
+            <label><span>副标题</span><input name="hero.subtitle"></label>
+            <label><span>简介</span><textarea name="hero.description"></textarea></label>
+            <label><span>主图</span><div class="resource-field"><input name="hero.image" readonly><button class="button" type="button" data-resource-target="hero.image" data-resource-kind="image">选择</button></div></label>
+            <label><span>基地介绍视频</span><div class="resource-field"><input name="hero.video" readonly><button class="button" type="button" data-resource-target="hero.video" data-resource-kind="video">选择</button></div></label>
+            <label><span>主按钮</span><input name="hero.primaryButton"></label>
+            <label><span>次按钮</span><input name="hero.secondaryButton"></label>
+          </article>
+
+          <article class="panel">
+            <h2>基地内容</h2>
+            <label><span>基地标题</span><input name="about.title"></label>
+            <label><span>基地介绍</span><textarea name="about.body"></textarea></label>
+            <label><span>数据指标，每行：标签 | 数值</span><textarea name="statsText"></textarea></label>
+            <label><span>基地特色，每行：标题 | 描述</span><textarea name="featuresText"></textarea></label>
+          </article>
+
+          <article class="panel wide">
+            <h2>课程活动</h2>
+            <div id="courseEditor" class="course-editor"></div>
+          </article>
+
+          <article class="panel">
+            <h2>联系我们</h2>
+            <label><span>邮箱</span><input name="contact.phone"></label>
+            <label><span>地址</span><input name="contact.address"></label>
+            <label><span>开放时间</span><input name="contact.hours"></label>
+            <label><span>联系说明</span><input name="contact.traffic"></label>
+            <label><span>地图图片</span><div class="resource-field"><input name="contact.mapImage" readonly><button class="button" type="button" data-resource-target="contact.mapImage" data-resource-kind="image">选择</button></div></label>
+          </article>
+        </form>
+      </section>
+
+      <section id="assetView" class="view hidden">
+        <article class="panel narrow">
+          <h2>上传课程物料</h2>
+          <p class="muted">上传图片或视频后，可在内容管理的资源选择窗口中选用。</p>
+          <form id="uploadForm" class="stack-form">
+            <input name="asset" type="file" accept="image/*,video/mp4,video/quicktime" required>
+            <button class="button primary" type="submit">上传</button>
+            <div id="uploadProgress" class="upload-progress hidden" aria-live="polite">
+              <div><span id="uploadProgressBar"></span></div>
+              <p id="uploadProgressText">准备上传</p>
+            </div>
+          </form>
+        </article>
+        <article class="panel wide">
+          <div class="panel-head">
+            <h2>物料资源管理</h2>
+            <button class="button" id="refreshAssetsButton" type="button">刷新</button>
+          </div>
+          <div id="assetList" class="table-list"></div>
+        </article>
+      </section>
+
+      <section id="feedbackView" class="view hidden">
+        <article class="panel wide">
+          <div class="panel-head">
+            <h2>问题反馈</h2>
+            <div class="toolbar">
+              <button class="button" data-feedback-status="pending" type="button">未处理</button>
+              <button class="button" data-feedback-status="handled" type="button">已处理</button>
+              <button class="button" id="handleFeedbackButton" type="button">标记已处理</button>
+              <button class="button primary" id="exportFeedbackButton" type="button">导出所选</button>
+              <button class="button danger hidden" id="deleteFeedbackButton" type="button">删除所选</button>
+            </div>
+          </div>
+          <div id="feedbackList" class="table-list"></div>
+        </article>
+      </section>
+
+      <section id="chatView" class="view hidden">
+        <article class="panel wide">
+          <div class="panel-head">
+            <h2>智能咨询记录</h2>
+            <div class="toolbar">
+              <input id="chatFrom" type="date">
+              <input id="chatTo" type="date">
+              <select id="chatPageSize">
+                <option value="10">10条/页</option>
+                <option value="30">30条/页</option>
+                <option value="50">50条/页</option>
+              </select>
+              <button class="button" id="loadChatButton" type="button">筛选</button>
+              <button class="button primary" id="exportChatButton" type="button">导出所选</button>
+              <button class="button danger" id="deleteChatButton" type="button">删除所选</button>
+            </div>
+          </div>
+          <label class="check-line"><input id="selectAllChat" type="checkbox"> 全选当前页</label>
+          <div id="chatLogList" class="table-list"></div>
+          <div class="pager">
+            <button class="button" id="prevChatPage" type="button">上一页</button>
+            <span id="chatPagerText"></span>
+            <button class="button" id="nextChatPage" type="button">下一页</button>
+          </div>
+        </article>
+      </section>
+
+      <section id="accountView" class="view hidden">
+        <article class="panel narrow">
+          <h2>创建管理员</h2>
+          <form id="createUserForm" class="stack-form">
+            <label><span>手机号</span><input name="phone" required></label>
+            <label><span>昵称</span><input name="nickname" required></label>
+            <label><span>初始密码</span><input name="password" type="password" required></label>
+            <button class="button primary" type="submit">创建</button>
+          </form>
+        </article>
+        <div id="userList" class="table-list"></div>
+      </section>
+
+      <section id="profileView" class="view hidden">
+        <article class="panel narrow">
+          <h2>当前账号</h2>
+          <p class="muted">管理员可以自行修改密码；最高权限管理员可重置普通管理员密码。</p>
+          <form id="changePasswordForm" class="stack-form">
+            <label><span>旧密码</span><input name="oldPassword" type="password" required></label>
+            <label><span>新密码</span><input name="password" type="password" required></label>
+            <button class="button primary" type="submit">修改密码</button>
+          </form>
+        </article>
+      </section>
+    </div>
+  </section>
+
+  <div id="resourceModal" class="resource-modal hidden" role="dialog" aria-modal="true">
+    <div class="resource-backdrop" data-close-resource></div>
+    <section class="resource-card">
+      <header>
+        <h2>选择资源</h2>
+        <button class="button" type="button" data-close-resource>关闭</button>
+      </header>
+      <div id="resourceList" class="resource-list"></div>
+    </section>
+  </div>
+  <script src="/admin.js"></script>
+</body>
+</html>

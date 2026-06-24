@@ -1,0 +1,21 @@
+{
+  "name": "haifeng-official-website",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Haifeng base official website and content admin.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^12.1.0",
+    "dotenv": "^16.4.0",
+    "xlsx": "^0.18.5"
+  }
+}
